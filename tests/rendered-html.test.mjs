@@ -60,7 +60,15 @@ test("server-renders the navigation product and metadata", async () => {
   assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
   assert.match(html, /class="hero-decoration" aria-hidden="true"/);
-  assert.match(html, /<\/span><\/div><\/div><div class="hero-content">/);
+  assert.match(html, /class="hero-content">\s*<h1>/);
+  assert.match(html, /<button[^>]*aria-label="暂停背景动画"/);
+  assert.match(html, /<form[^>]*role="search"/);
+  const links = [...html.matchAll(/<a\b[^>]*class="site-link"[^>]*>([\s\S]*?)<\/a>/g)];
+  assert.ok(links.length > 0);
+  for (const [, content] of links) {
+    assert.match(content, /class="site-mark"/);
+    assert.doesNotMatch(content, /<button/);
+  }
 });
 
 test("hero clips only background decoration, not the search engine popup", () => {

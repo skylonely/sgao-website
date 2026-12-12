@@ -1,0 +1,175 @@
+.workbench {
+  scroll-margin-top: 88px;
+  padding-top: 12px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.workbench :is(h2, h3, h4) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-weight: 650;
+}
+.workbench h2 { font-size: 21px; margin-bottom: 16px; }
+.workbench h3 { font-size: 18px; }
+.workbench h4 { font-size: 16px; }
+.workbench :is(h2, h3) svg { color: var(--accent); }
+.workbench h4 svg { color: var(--muted); }
+.workbench :is(a, button) { cursor: pointer; text-decoration: none; }
+.workbench :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.workbench-grid,
+.workbench-backup-grid,
+.workbench-todo-lists {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.workbench-shortcut,
+.workbench-todo,
+.workbench-backup-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.workbench-shortcut {
+  position: relative;
+  transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease;
+}
+.workbench-shortcut-main {
+  display: grid;
+  gap: 6px;
+  padding: 18px;
+  height: 100%;
+  align-content: start;
+  border-radius: inherit;
+}
+.workbench-shortcut-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 6px;
+  border-radius: 11px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+}
+.workbench-shortcut strong { font-size: 16px; font-weight: 650; }
+.workbench-shortcut-action {
+  position: absolute;
+  top: 20px;
+  right: 16px;
+}
+.workbench-shortcut small, .workbench p, .workbench-todo-lists small {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.workbench-todo { padding: 20px; margin-top: 16px; }
+.workbench-todo-head, .workbench-backup-head, .workbench-todo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.workbench-todo p { margin-top: 10px; }
+.workbench-todo-lists {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.workbench-todo-lists a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--surface-2);
+  border-radius: 10px;
+  padding: 12px;
+}
+.workbench-todo-lists span {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbench-todo-lists :is(small, svg) { flex: none; }
+.workbench-todo-lists svg { color: var(--muted); }
+.workbench-todo-note, .workbench .workbench-backup-note {
+  display: block;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.workbench-login { margin-top: 12px; }
+.workbench-backup { margin-top: 30px; }
+.workbench-backup-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.workbench-backup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 18px;
+}
+.workbench-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  margin-top: auto;
+}
+.workbench-login, .workbench-shortcut-action,
+.workbench-todo-actions > *, .workbench-backup-actions > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  font-weight: 550;
+  color: var(--accent-dark);
+  transition: background .2s ease, color .2s ease;
+}
+.workbench-shortcut-action, .workbench-backup-actions > * {
+  border-radius: 10px;
+  padding-inline: 10px;
+  background: var(--accent-soft);
+}
+.workbench-backup-actions > * { color: var(--ink); background: var(--surface-2); }
+.workbench-todo-actions button:disabled { opacity: .6; cursor: wait; }
+
+@media (hover: hover) {
+  .workbench-shortcut:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+    transform: translateY(-4px);
+    box-shadow: var(--shadow);
+  }
+  .workbench-todo-actions > :hover, .workbench-login:hover { color: var(--ink); }
+  .workbench-todo-lists a:hover, .workbench-backup-actions > :hover {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+  }
+  .workbench-shortcut-action:hover { background: var(--surface-2); color: var(--ink); }
+}
+@media (max-width: 1140px) {
+  .workbench-backup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 950px) {
+  .workbench-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .workbench-todo-lists { grid-template-columns: 1fr; gap: 8px; }
+}
+@media (max-width: 680px) {
+  .workbench-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .workbench-shortcut-main, .workbench-todo, .workbench-backup-card { padding: 14px; }
+  .workbench-shortcut-action { top: 14px; right: 12px; }
+  .workbench-shortcut-action { padding-inline: 7px; }
+  .workbench-shortcut small { display: none; }
+  .workbench-backup-grid { grid-template-columns: 1fr; gap: 10px; }
+  .workbench-todo-lists a { flex-wrap: wrap; }
+  .workbench-todo-lists span { flex: 1; }
+}

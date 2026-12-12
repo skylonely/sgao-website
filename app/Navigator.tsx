@@ -9,10 +9,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { categories, defaultSites, type NavSite } from "./data";
 import GlobalSearchResults from "./GlobalSearchResults";
 import NavigationAccountPanel from "./NavigationAccountPanel";
 import Workbench from "./Workbench";
+import SiteMark from "./SiteMark";
+import NavigationSearch, { type SearchEngine } from "./NavigationSearch";
+import SkyScene from "./SkyScene";
+import { BrandMark, Icon, type IconName } from "./NavIcon";
 import {
   NAVIGATION_DATA_CHANGED_EVENT, NAVIGATION_LOCAL_CHANGED_EVENT, NAVIGATION_STORAGE_KEYS,
   parseNavigationData, readNavigationData, type NavigationItem,
@@ -31,41 +36,13 @@ import {
 } from "./navigation-backup";
 import { fetchTodoOverview, matchesGlobalSearch, type TodoOverview, type TodoOverviewStatus } from "./workbench-data";
 
-type SearchEngine = "local" | "baidu" | "bing" | "google";
 type ViewMode = "all" | "favorites" | "history";
 type CardMode = "grid" | "compact";
 type Theme = "light" | "dark";
 
-const engineMap: Record<
-  SearchEngine,
-  { label: string; short: string; url?: string }
-> = {
-  local: { label: "站内搜索", short: "本站" },
-  baidu: {
-    label: "百度搜索",
-    short: "百度",
-    url: "https://www.baidu.com/s?wd=",
-  },
-  bing: {
-    label: "Bing 搜索",
-    short: "Bing",
-    url: "https://www.bing.com/search?q=",
-  },
-  google: {
-    label: "Google 搜索",
-    short: "Google",
-    url: "https://www.google.com/search?q=",
-  },
+const categoryIcons: Record<string, IconName> = {
+  all: "grid", featured: "spark", dev: "dev", design: "design", tools: "tools", reading: "book",
 };
-
-const colors = [
-  "coral",
-  "violet",
-  "cyan",
-  "amber",
-  "green",
-  "blue",
-] as const;
 
 function readStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -92,24 +69,13 @@ function trapEditorFocus(event: React.KeyboardEvent<HTMLFormElement>) {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
 }
 
-function SiteMark({ site, index = 0 }: { site: NavSite; index?: number }) {
-  return (
-    <span
-      className={`site-mark site-mark-${colors[index % colors.length]}`}
-      aria-hidden="true"
-    >
-      {site.mark || site.name.slice(0, 1)}
-    </span>
-  );
-}
-
 export default function Navigator() {
   const [mounted, setMounted] = useState(false);
   const accountState = useSyncExternalStore(
     navigationAccount.subscribe, navigationAccount.getSnapshot, navigationAccount.getServerSnapshot,
   );
   const pwaState = useSyncExternalStore(navigationPwa.subscribe, navigationPwa.getSnapshot, navigationPwa.getServerSnapshot);
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<Theme>("dark");
   const [cardMode, setCardMode] = useState<CardMode>("grid");
   const [engine, setEngine] = useState<SearchEngine>("local");
   const [query, setQuery] = useState("");
@@ -140,9 +106,9 @@ export default function Navigator() {
   const [deleteSiteConfirm, setDeleteSiteConfirm] = useState<NavSite | null>(
     null,
   );
-  const [engineOpen, setEngineOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [deletionUndo, setDeletionUndo] = useState<{ deletion: NavigationDeletion; account: string } | null>(null);
+  const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const [todoOverview, setTodoOverview] = useState<TodoOverview | null>(null);
   const [todoStatus, setTodoStatus] = useState<TodoOverviewStatus>("idle");
@@ -157,7 +123,6 @@ export default function Navigator() {
     name: "",
     icon: "◇",
   });
-  const searchRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const importRequest = useRef(0);
   const siteFormRef = useRef<HTMLFormElement>(null);
@@ -177,13 +142,7 @@ export default function Navigator() {
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      const savedTheme = readStorage<Theme>(
-        "qifei-theme",
-        window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light",
-      );
-      setTheme(savedTheme);
+      setTheme(readStorage<Theme>("qifei-theme", "dark"));
       setCardMode(readStorage<CardMode>("qifei-card-mode", "grid"));
       setHistory(readStorage<string[]>("qifei-history", []));
       try {
@@ -279,16 +238,6 @@ export default function Navigator() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!siteFormRef.current && !navigationFormRef.current && (
-        (event.key === "/" &&
-          !["INPUT", "TEXTAREA", "SELECT"].includes(
-            (event.target as HTMLElement).tagName,
-          )) ||
-        ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")
-      )) {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
       if (event.key === "Escape") {
         setAddOpen(false);
         setAddNavigationOpen(false);
@@ -296,13 +245,16 @@ export default function Navigator() {
         setResetConfirmOpen(false);
         setDeleteNavigationConfirm(null);
         setDeleteSiteConfirm(null);
-        setEngineOpen(false);
         setMobileNav(false);
         setImportPreview(null);
         importRequest.current += 1;
       }
     };
-    const onScroll = () => setShowTop(window.scrollY > 480);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 28);
+      setShowTop(window.scrollY > 480);
+    };
+    onScroll();
     window.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
@@ -368,7 +320,7 @@ export default function Navigator() {
         sites: visibleSites,
       }];
     }
-    if (viewMode !== "all" || activeCategory !== "all" || query.trim()) {
+    if (viewMode !== "all" || activeCategory !== "all") {
       return [
         {
           id: "results",
@@ -377,10 +329,7 @@ export default function Navigator() {
               ? "我的收藏"
               : viewMode === "history"
                 ? "最近访问"
-                : query.trim()
-                  ? `“${query.trim()}”的搜索结果`
-                  : navCategories.find((item) => item.id === activeCategory)
-                      ?.name || "全部网站",
+                : navCategories.find((item) => item.id === activeCategory)?.name || "全部网站",
           eyebrow:
             viewMode === "favorites"
               ? "FAVORITES"
@@ -412,30 +361,43 @@ export default function Navigator() {
     setToast(message);
   }
 
-  function handleSearch(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed) {
-      searchRef.current?.focus();
-      return;
-    }
-    if (engineMap[engine].url) {
-      window.open(
-        `${engineMap[engine].url}${encodeURIComponent(trimmed)}`,
-        "_blank",
-        "noopener,noreferrer",
-      );
-    } else {
+  function updateSearch(nextEngine: SearchEngine, nextQuery: string) {
+    setEngine(nextEngine);
+    setQuery(nextQuery);
+    if (nextEngine === "local" && nextQuery.trim()) {
       setViewMode("all");
       setActiveCategory("all");
-      window.setTimeout(
-        () =>
-          document
-            .querySelector("#content")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" }),
-        0,
-      );
     }
+  }
+
+  function revealContent() {
+    window.requestAnimationFrame(() => document.getElementById("content")?.scrollIntoView({ block: "start" }));
+  }
+
+  function goHome() {
+    setViewMode("all");
+    setActiveCategory("all");
+    setQuery("");
+    setMobileNav(false);
+    window.scrollTo({ top: 0 });
+  }
+
+  function openSettings() {
+    setMobileNav(false);
+    setSettingsOpen(true);
+  }
+
+  function toggleTheme(event: MouseEvent<HTMLButtonElement>) {
+    const next = theme === "light" ? "dark" : "light";
+    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTheme(next);
+      return;
+    }
+    const { x, y, width, height } = event.currentTarget.getBoundingClientRect();
+    document.documentElement.style.setProperty("--theme-origin", `${x + width / 2}px ${y + height / 2}px`);
+    document.startViewTransition(() => {
+      flushSync(() => setTheme(next));
+    });
   }
 
   function selectCategory(id: string) {
@@ -443,11 +405,7 @@ export default function Navigator() {
     setActiveCategory(id);
     setQuery("");
     setMobileNav(false);
-    window.setTimeout(() => {
-      document
-        .querySelector("#content")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 0);
+    revealContent();
   }
 
   function openWorkbench() {
@@ -455,18 +413,15 @@ export default function Navigator() {
     setActiveCategory("all");
     setQuery("");
     setMobileNav(false);
-    window.setTimeout(() => document.getElementById("workbench")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    window.requestAnimationFrame(() => document.getElementById("workbench")?.scrollIntoView({ block: "start" }));
   }
 
   function selectView(mode: ViewMode) {
     setViewMode(mode);
+    setActiveCategory("all");
     setQuery("");
     setMobileNav(false);
-    window.setTimeout(() => {
-      document
-        .querySelector("#content")
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 0);
+    revealContent();
   }
 
   function toggleFavorite(event: MouseEvent, id: string) {
@@ -683,7 +638,7 @@ export default function Navigator() {
   function openNavigationBackupSettings() {
     setSettingsOpen(true);
     window.requestAnimationFrame(() => {
-      navigationBackupRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      navigationBackupRef.current?.scrollIntoView({ block: "start" });
       navigationBackupRef.current?.focus({ preventScroll: true });
     });
   }
@@ -778,296 +733,84 @@ export default function Navigator() {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
-        <button
-          className="brand"
-          onClick={() => selectCategory("featured")}
-          aria-label="返回首页"
-        >
-          <span className="brand-mark">
-            <span>⌁</span>
-          </span>
-          <span className="brand-copy">
-            <strong>拾光导航</strong>
-            <small>DISCOVER &amp; COLLECT</small>
-          </span>
-        </button>
-
-        <nav className="side-nav" aria-label="网站分类">
-          <span className="side-label">探索</span>
-          <button
-            className={viewMode === "all" && activeCategory === "all" ? "active" : ""}
-            onClick={() => selectCategory("all")}
-          >
-            <span className="nav-icon">⌂</span>
-            全部网站
-            <span className="nav-count">{allSites.length}</span>
+      <header className={`topbar${scrolled || mobileNav ? " solid" : ""}`}>
+        <div className="topbar-inner">
+          <button className="brand" onClick={goHome} aria-label="拾光导航，返回首页">
+            <BrandMark />
+            拾光导航
           </button>
-          {navCategories
-            .filter((item) => item.id !== "all")
-            .map((item) => (
-              <button
-                key={item.id}
-                className={
-                  viewMode === "all" && activeCategory === item.id ? "active" : ""
-                }
-                onClick={() => selectCategory(item.id)}
-              >
-                <span className="nav-icon">{item.icon}</span>
-                {item.name}
-                <span className="nav-count">
-                  {allSites.filter((site) => site.category === item.id).length}
-                </span>
-              </button>
-            ))}
-
-          <span className="side-label personal-label">个人</span>
-          <button onClick={openWorkbench}>
-            <span className="nav-icon">▦</span>
-            我的工作台
-          </button>
-          <button
-            className={viewMode === "favorites" ? "active" : ""}
-            onClick={() => selectView("favorites")}
-          >
-            <span className="nav-icon">♡</span>
-            我的收藏
-            <span className="nav-count">{favorites.length}</span>
-          </button>
-          <button
-            className={viewMode === "history" ? "active" : ""}
-            onClick={() => selectView("history")}
-          >
-            <span className="nav-icon">↺</span>
-            最近访问
-            <span className="nav-count">{history.length}</span>
-          </button>
-        </nav>
-
-        <div className="side-bottom">
-          <div className="side-card">
-            <span className="side-card-icon">✦</span>
-            <strong>发现好网站</strong>
-            <p>收藏你常用的入口，下次一键直达。</p>
-            <div className="side-card-actions">
-              <button onClick={() => openAddSite()}>＋ 添加网站</button>
-              <button onClick={openAddNavigation}>
-                ＋ 添加导航
-              </button>
-            </div>
+          <nav className={mobileNav ? "main-nav open" : "main-nav"} aria-label="主导航" id="main-nav">
+            <button className={viewMode === "all" ? "active" : ""} onClick={goHome}>
+              <Icon name="compass" size={18} />探索
+            </button>
+            <button className={viewMode === "favorites" ? "active" : ""} onClick={() => selectView("favorites")}>
+              <Icon name="heart" size={18} />我的收藏
+            </button>
+            <button className={viewMode === "history" ? "active" : ""} onClick={() => selectView("history")}>
+              <Icon name="history" size={18} />最近访问
+            </button>
+            <button onClick={openWorkbench}><Icon name="workbench" size={18} />工作台</button>
+          </nav>
+          <div className="top-actions">
+            <button className="round-button" onClick={toggleTheme}
+              aria-label={theme === "light" ? "切换到深色模式" : "切换到浅色模式"}>
+              <Icon name={theme === "dark" ? "sun" : "moon"} />
+            </button>
+            <button className="round-button" onClick={openSettings} aria-label="偏好与数据" title="偏好与数据">
+              <Icon name="settings" />
+            </button>
+            <button className="account-button" onClick={openSettings} title={accountState.message}
+              aria-label={accountState.signedIn ? "账号已登录" : "账号登录"}>
+              <Icon name="user" size={18} />
+              <span>{accountState.signedIn ? "已登录" : "登录"}</span>
+            </button>
+            <button className="add-button" onClick={() => { setMobileNav(false); openAddSite(); }} aria-label="添加网站">
+              <Icon name="plus" size={19} /><span>添加网站</span>
+            </button>
+            <button className="mobile-menu" aria-label={mobileNav ? "收起菜单" : "打开菜单"}
+              aria-controls="main-nav" aria-expanded={mobileNav} onClick={() => setMobileNav(!mobileNav)}>
+              <Icon name={mobileNav ? "close" : "menu"} />
+            </button>
           </div>
-          <button
-            className="settings-button"
-            onClick={() => setSettingsOpen(true)}
-          >
-            <span>⚙</span> 偏好与数据
-          </button>
         </div>
-      </aside>
-
-      {mobileNav && (
-        <button
-          className="mobile-mask"
-          aria-label="关闭菜单"
-          onClick={() => setMobileNav(false)}
-        />
-      )}
+      </header>
+      {mobileNav && <button className="mobile-mask" aria-label="关闭菜单" onClick={() => setMobileNav(false)} />}
 
       <main className="main">
-        <header className="topbar">
-          <button
-            className="mobile-menu"
-            aria-label="打开菜单"
-            onClick={() => setMobileNav(true)}
-          >
-            ☰
-          </button>
-          <div className="breadcrumb">
-            <span>拾光导航</span>
-            <i>/</i>
-            <strong>
-              {viewMode === "favorites"
-                ? "我的收藏"
-                : viewMode === "history"
-                  ? "最近访问"
-                  : currentCategory.name}
-            </strong>
-          </div>
-          <div className="top-actions">
-            <button className="account-button" onClick={() => setSettingsOpen(true)} title={accountState.message}>
-              {accountState.signedIn ? "账号 · 已登录" : "账号登录"}
-            </button>
-            <button
-              className="round-button"
-              onClick={() => {
-                const next = theme === "light" ? "dark" : "light";
-                setTheme(next);
-              }}
-              aria-label={theme === "light" ? "切换到深色模式" : "切换到浅色模式"}
-            >
-              {theme === "light" ? "☼" : "☾"}
-            </button>
-            <button className="add-button" onClick={() => openAddSite()}>
-              <span>＋</span> 添加网站
-            </button>
-          </div>
-        </header>
+        <SkyScene>
+          <h1>从这里，<em>起飞。</em></h1>
+          <NavigationSearch
+            engine={engine}
+            query={query}
+            onChange={updateSearch}
+            onSearch={revealContent}
+            shortcutsEnabled={!settingsOpen && !mobileNav && !addOpen && !addNavigationOpen
+              && !deleteSiteConfirm && !deleteNavigationConfirm && !importPreview && !resetConfirmOpen}
+          />
+        </SkyScene>
 
         {(accountState.phase === "choice" || accountState.phase === "conflict") && (
           <div className="navigation-account-callout"><NavigationAccountPanel state={accountState} /></div>
         )}
 
-        <section className="hero">
-          <div className="hero-decoration" aria-hidden="true">
-            <div className="hero-orbit orbit-one" />
-            <div className="hero-orbit orbit-two" />
-            <div className="hero-plane">
-              <span>↗</span>
-            </div>
-          </div>
-          <div className="hero-content">
-            <div className="eyebrow">
-              <span />
-              YOUR STARTING POINT
-            </div>
-            <h1>
-              从这里，<em>起飞。</em>
-            </h1>
-            <p>
-              精选实用站点与优质内容，让每一次出发都更快、更轻松。
-            </p>
-
-            <form className="search-box" onSubmit={handleSearch}>
-              <div className="engine-picker">
-                <button
-                  type="button"
-                  onClick={() => setEngineOpen(!engineOpen)}
-                  aria-expanded={engineOpen}
-                >
-                  <span className="engine-dot" />
-                  {engineMap[engine].short}
-                  <span className="engine-chevron" aria-hidden="true" />
-                </button>
-                {engineOpen && (
-                  <div className="engine-menu">
-                    {(Object.keys(engineMap) as SearchEngine[]).map((key) => (
-                      <button
-                        type="button"
-                        key={key}
-                        className={engine === key ? "selected" : ""}
-                        onClick={() => {
-                          setEngine(key);
-                          if (key === "local" && query.trim()) {
-                            setViewMode("all");
-                            setActiveCategory("all");
-                          }
-                          setEngineOpen(false);
-                          searchRef.current?.focus();
-                        }}
-                      >
-                        <span>{engineMap[key].short.slice(0, 1)}</span>
-                        <div>
-                          <strong>{engineMap[key].label}</strong>
-                          <small>
-                            {key === "local" ? "检索已收录的网站" : "打开新窗口搜索"}
-                          </small>
-                        </div>
-                        {engine === key && <i>✓</i>}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <input
-                ref={searchRef}
-                value={query}
-                onChange={(event) => {
-                  const nextQuery = event.target.value;
-                  setQuery(nextQuery);
-                  if (engine === "local" && nextQuery.trim()) {
-                    setViewMode("all");
-                    setActiveCategory("all");
-                  }
-                }}
-                placeholder={
-                  engine === "local"
-                    ? "搜索网站、Todo 清单或待办..."
-                    : `使用 ${engineMap[engine].label}...`
-                }
-                aria-label="搜索"
-              />
-              <kbd>⌘ K</kbd>
-              <button className="search-submit" aria-label="开始搜索">
-                ⌕
-              </button>
-            </form>
-
-            <div className="hot-searches">
-              <span>热门搜索</span>
-              {["影视", "AI 工具", "图片处理"].map((item) => (
-                <button
-                  key={item}
-                  onClick={() => {
-                    setEngine("local");
-                    setQuery(item);
-                    setActiveCategory("all");
-                    setViewMode("all");
-                  }}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="hero-stats" aria-label="导航统计">
-            <div>
-              <strong>{allSites.length}</strong>
-              <span>精选站点</span>
-            </div>
-            <i />
-            <div>
-              <strong>{navCategories.length - 1}</strong>
-              <span>清晰分类</span>
-            </div>
-            <i />
-            <div>
-              <strong>0</strong>
-              <span>广告弹窗</span>
-            </div>
-          </div>
-        </section>
-
         <section className="content" id="content">
           <div className="content-toolbar">
             <div className="category-pills">
-              <button
-                className={
-                  viewMode === "all" && activeCategory === "all" ? "active" : ""
-                }
-                onClick={() => selectCategory("all")}
-              >
-                全部
-              </button>
-              {navCategories
-                .filter((item) => item.id !== "all")
-                .map((item) => (
-                  <button
-                    key={item.id}
-                    className={
-                      viewMode === "all" && activeCategory === item.id
-                        ? "active"
-                        : ""
-                    }
-                    onClick={() => selectCategory(item.id)}
-                  >
-                    {item.name}
-                  </button>
-                ))}
+              {navCategories.map((item) => (
+                <button
+                  key={item.id}
+                  aria-pressed={viewMode === "all" && activeCategory === item.id}
+                  onClick={() => selectCategory(item.id)}
+                >
+                  {item.isCustom ? <span aria-hidden="true">{item.icon}</span> : <Icon name={categoryIcons[item.id]} size={17} />}
+                  {item.id === "all" ? "全部" : item.name}
+                </button>
+              ))}
               <button
                 className="add-navigation-pill"
                 onClick={openAddNavigation}
               >
-                ＋ 添加导航
+                <Icon name="plus" size={17} />添加导航
               </button>
             </div>
             <div className="view-toggle" aria-label="卡片视图">
@@ -1079,7 +822,7 @@ export default function Navigator() {
                 }}
                 aria-label="网格视图"
               >
-                ▦
+                <Icon name="grid" size={18} />
               </button>
               <button
                 className={cardMode === "compact" ? "active" : ""}
@@ -1089,7 +832,7 @@ export default function Navigator() {
                 }}
                 aria-label="紧凑视图"
               >
-                ☷
+                <Icon name="list" size={19} />
               </button>
             </div>
           </div>
@@ -1104,53 +847,46 @@ export default function Navigator() {
           )}
 
           {groupedSites.map((group, groupIndex) => (
-            <div className="site-section" key={group.id}>
+            <section className="site-section" key={group.id === "results" ? viewMode + activeCategory : group.id}
+              data-section={group.eyebrow}>
               <div className="section-heading">
-                <div>
-                  <span>{group.eyebrow || "CURATED FOR YOU"}</span>
-                  <h2>
-                    {group.name}
-                    <sup>{group.sites.length}</sup>
-                  </h2>
-                </div>
-                {activeCategory === "all" &&
-                  viewMode === "all" &&
-                  group.id !== "results" && (
-                    <button onClick={() => selectCategory(group.id)}>
-                      查看全部 <span>→</span>
-                    </button>
-                  )}
+                <h2>
+                  <span className="section-icon" data-category={group.id}>
+                    <Icon name={viewMode === "favorites" ? "heart" : viewMode === "history" ? "history"
+                      : engine === "local" && query.trim() ? "search"
+                      : categoryIcons[group.id === "results" ? activeCategory : group.id] ?? "compass"} size={22} />
+                  </span>
+                  {group.name}
+                  <sup>{group.sites.length}</sup>
+                </h2>
+                {group.id !== "results" && (
+                  <button onClick={() => selectCategory(group.id)}>
+                    查看全部 <Icon name="next" size={15} />
+                  </button>
+                )}
               </div>
 
               {group.sites.length > 0 ? (
-                <div className={`site-grid ${cardMode}`}>
+                <div className={`site-grid ${cardMode}`} key={cardMode}>
                   {group.sites.map((site, index) => (
-                    <a
-                      href={site.url}
-                      target="_blank"
-                      rel="noreferrer"
+                    <article
                       className={`site-card${site.isCustom ? " is-custom" : ""}`}
                       key={site.id}
-                      onClick={() => recordVisit(site)}
-                      style={
-                        {
-                          "--delay": `${Math.min(groupIndex * 30 + index * 25, 250)}ms`,
-                        } as React.CSSProperties
-                      }
+                      style={{ "--delay": `${Math.min(groupIndex * 30 + index * 45, 300)}ms` } as React.CSSProperties}
+                      onPointerMove={(event) => {
+                        if (event.pointerType !== "mouse") return;
+                        const card = event.currentTarget;
+                        const rect = card.getBoundingClientRect();
+                        card.style.setProperty("--glow-x", event.clientX - rect.left + "px");
+                        card.style.setProperty("--glow-y", event.clientY - rect.top + "px");
+                      }}
                     >
-                      <SiteMark site={site} index={index + groupIndex} />
-                      <div className="site-info">
-                        <div className="site-title-line">
-                          <h3>{site.name}</h3>
-                          {site.badge && <span className="site-badge">{site.badge}</span>}
-                        </div>
+                      <a className="site-link" href={site.url} target="_blank" rel="noreferrer"
+                        onClick={() => recordVisit(site)}>
+                        <SiteMark site={site} />
+                        <h3 title={site.name}>{site.name}</h3>
                         <p>{site.desc}</p>
-                        <div className="site-tags">
-                          {site.tags.slice(0, 2).map((tag) => (
-                            <span key={tag}>{tag}</span>
-                          ))}
-                        </div>
-                      </div>
+                      </a>
                       <div className="site-card-actions">
                         <button
                           onClick={(event) => toggleFavorite(event, site.id)}
@@ -1159,16 +895,16 @@ export default function Navigator() {
                             favorites.includes(site.id) ? "取消收藏" : "收藏网站"
                           }
                         >
-                          {favorites.includes(site.id) ? "♥" : "♡"}
+                          <Icon name="heart" size={18} />
                         </button>
                         <button
                           className="site-copy-button"
                           onClick={(event) => copyUrl(event, site)}
                           aria-label="复制链接"
                         >
-                          ⧉
+                          <Icon name="copy" size={17} />
                         </button>
-                        {site.isCustom && <button onClick={(event) => requestEditSite(event, site)} aria-label={`编辑${site.name}`} title="编辑网站">✎</button>}
+                        {site.isCustom && <button onClick={(event) => requestEditSite(event, site)} aria-label={`编辑${site.name}`} title="编辑网站"><Icon name="edit" size={16} /></button>}
                         {site.isCustom && viewMode === "all" && !query.trim() && <>
                           <button disabled={!canMoveNavigationSite(customSites, site.id, "up")} onClick={(event) => reorderSite(event, site, "up")} aria-label={`上移${site.name}`} title="在同分类自定义网站中上移">↑</button>
                           <button disabled={!canMoveNavigationSite(customSites, site.id, "down")} onClick={(event) => reorderSite(event, site, "down")} aria-label={`下移${site.name}`} title="在同分类自定义网站中下移">↓</button>
@@ -1183,8 +919,7 @@ export default function Navigator() {
                           </button>
                         )}
                       </div>
-                      <span className="card-arrow">↗</span>
-                    </a>
+                    </article>
                   ))}
                 </div>
               ) : (
@@ -1237,7 +972,7 @@ export default function Navigator() {
                   </button>
                 </div>
               )}
-            </div>
+            </section>
           ))}
 
           {viewMode === "all" && activeCategory === "all" && !query.trim() && (
@@ -1255,7 +990,7 @@ export default function Navigator() {
 
         <footer>
           <div className="footer-brand">
-            <span className="brand-mark small">⌁</span>
+            <BrandMark />
             <div>
               <strong>拾光导航</strong>
               <p>干净、快速、值得信赖的网络入口。</p>
@@ -1272,7 +1007,7 @@ export default function Navigator() {
               target="_blank"
               rel="noreferrer"
             >
-              开源项目 ↗
+              开源项目
             </a>
           </div>
         </footer>
@@ -1311,7 +1046,7 @@ export default function Navigator() {
                 </span>
                 <button
                   className={`switch ${theme === "dark" ? "on" : ""}`}
-                  onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+                  onClick={toggleTheme}
                   aria-label="切换深色模式"
                 >
                   <i />
@@ -1395,7 +1130,7 @@ export default function Navigator() {
                 >
                   <span>＋</span>
                   <strong>创建第一个自定义导航</strong>
-                  <small>新导航会显示在左侧与顶部分类栏</small>
+                  <small>新导航会显示在首页分类栏</small>
                 </button>
               )}
               <p className="privacy-note">↑ ↓ 调整自定义分类顺序，内置分类固定在前。网站卡片的箭头只调整同分类自定义网站；搜索、收藏和足迹页不提供排序。启用账号同步时顺序也会同步。</p>
@@ -1422,9 +1157,9 @@ export default function Navigator() {
                 </div>
               </div>
               <div className="data-actions">
-                <button onClick={exportData}>↓ 导出备份</button>
+                <button onClick={exportData}>导出备份</button>
                 <button onClick={() => importRef.current?.click()}>
-                  ↑ 导入备份
+                  导入备份
                 </button>
                 <input
                   ref={importRef}
@@ -1537,7 +1272,7 @@ export default function Navigator() {
               <button type="button" onClick={() => setAddOpen(false)}>
                 取消
               </button>
-              <button type="submit">{editingSite ? "保存修改" : "添加到导航 →"}</button>
+              <button type="submit">{editingSite ? "保存修改" : "添加到导航"}</button>
             </div>
           </form>
         </div>
@@ -1629,7 +1364,7 @@ export default function Navigator() {
               >
                 取消
               </button>
-              <button type="submit">{editingNavigation ? "保存修改" : "创建导航 →"}</button>
+              <button type="submit">{editingNavigation ? "保存修改" : "创建导航"}</button>
             </div>
           </form>
         </div>
@@ -1787,7 +1522,9 @@ export default function Navigator() {
 
       <button
         className={`scroll-top ${showTop ? "show" : ""}`}
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        tabIndex={showTop ? 0 : -1}
+        aria-hidden={!showTop}
+        onClick={() => window.scrollTo({ top: 0 })}
         aria-label="返回顶部"
       >
         ↑

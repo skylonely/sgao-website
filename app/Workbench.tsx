@@ -1,27 +1,26 @@
 "use client";
 
+import { Icon } from "./NavIcon";
 import { startNavigationLogin, type NavigationAccountState } from "./navigation-sync";
 import { type TodoOverview, type TodoOverviewStatus } from "./workbench-data";
 
 const shortcuts = [
-  { name: "随手记", description: "记录灵感、搜索与整理笔记", href: "https://notes.sgao.cc/", mark: "✎" },
+  { name: "随手记", description: "记录灵感，搜索与整理笔记", href: "https://notes.sgao.cc/", mark: "edit" },
   {
     name: "Todo 清单",
     description: "查看和整理你的待办",
     href: "https://todo.sgao.cc/",
-    actions: [{ label: "＋ 新建", ariaLabel: "新建 Todo 清单", href: "https://todo.sgao.cc/?create=1" }],
-    mark: "✓",
+    action: { label: "新建", icon: "plus", ariaLabel: "新建 Todo 清单", href: "https://todo.sgao.cc/?create=1" },
+    mark: "check",
   },
-  { name: "旅行计划", description: "行程、攻略与出发准备", href: "https://travel.sgao.cc/", mark: "↗" },
-  { name: "知识库", description: "查阅收藏的技术笔记", href: "https://docs.sgao.cc/", mark: "▤" },
+  { name: "旅行计划", description: "行程、攻略与出发准备", href: "https://travel.sgao.cc/", mark: "plane" },
+  { name: "知识库", description: "查阅收藏的技术笔记", href: "https://docs.sgao.cc/", mark: "book" },
   {
     name: "图片管理",
     description: "上传、整理与恢复图片",
     href: "https://img.sgao.cc/admin/files/",
-    actions: [
-      { label: "上传图片", ariaLabel: "上传图片", href: "https://img.sgao.cc/admin/" },
-    ],
-    mark: "▧",
+    action: { label: "上传", icon: "upload", ariaLabel: "上传图片", href: "https://img.sgao.cc/admin/" },
+    mark: "image",
   },
 ] as const;
 
@@ -39,32 +38,20 @@ export default function Workbench({ accountState, todoOverview, todoStatus, onRe
 
   return (
     <section className="workbench" id="workbench" aria-labelledby="workbench-heading">
-      <div className="workbench-heading">
-        <div>
-          <span>YOUR SPACE</span>
-          <h2 id="workbench-heading">我的工作台</h2>
-        </div>
-        <p>常用入口，打开即达。</p>
-      </div>
+      <h2 id="workbench-heading"><Icon name="workbench" size={22} />我的工作台</h2>
       <div className="workbench-grid">
         {shortcuts.map((shortcut) => (
           <article className="workbench-shortcut" key={shortcut.href}>
             <a className="workbench-shortcut-main" href={shortcut.href}>
-              <span className="workbench-shortcut-mark" aria-hidden="true">{shortcut.mark}</span>
-              <span className="workbench-shortcut-copy">
-                <strong>{shortcut.name}</strong>
-                <small>{shortcut.description}</small>
-              </span>
+              <span className="workbench-shortcut-mark"><Icon name={shortcut.mark} /></span>
+              <strong>{shortcut.name}</strong>
+              <small>{shortcut.description}</small>
             </a>
-            {"actions" in shortcut ? (
-              <span className="workbench-shortcut-actions">
-                {shortcut.actions.map((action) => (
-                  <a className="workbench-shortcut-action" href={action.href} aria-label={action.ariaLabel} key={action.href}>
-                    {action.label}
-                  </a>
-                ))}
-              </span>
-            ) : <span className="workbench-shortcut-arrow" aria-hidden="true">↗</span>}
+            {"action" in shortcut ? (
+              <a className="workbench-shortcut-action" href={shortcut.action.href} aria-label={shortcut.action.ariaLabel}>
+                <Icon name={shortcut.action.icon} size={15} />{shortcut.action.label}
+              </a>
+            ) : null}
           </article>
         ))}
       </div>
@@ -72,13 +59,10 @@ export default function Workbench({ accountState, todoOverview, todoStatus, onRe
       {signedInEmail && (
         <div className="workbench-todo" aria-live="polite">
           <div className="workbench-todo-head">
-            <div>
-              <span>TODO OVERVIEW</span>
-              <h3>清单概览</h3>
-            </div>
+            <h3><Icon name="check" />清单概览</h3>
             <div className="workbench-todo-actions">
-              <button type="button" onClick={onRefreshTodo}>刷新</button>
-              <a href="https://todo.sgao.cc/">打开 Todo ↗</a>
+              <button type="button" onClick={onRefreshTodo} disabled={todoStatus === "loading"}><Icon name="refresh" size={15} />刷新</button>
+              <a href="https://todo.sgao.cc/">打开 Todo</a>
             </div>
           </div>
           {currentOverview ? (
@@ -88,7 +72,10 @@ export default function Workbench({ accountState, todoOverview, todoStatus, onRe
                 <ul className="workbench-todo-lists">
                   {previewLists.map((list) => (
                     <li key={list.id}>
-                      <a href={list.href}><span>{list.title}</span><small>待完成 {list.remaining}/{list.total} ↗</small></a>
+                      <a href={list.href}>
+                        <span>{list.title}</span>
+                        <small>待完成 {list.remaining}/{list.total}</small>
+                      </a>
                     </li>
                   ))}
                 </ul>
@@ -103,57 +90,45 @@ export default function Workbench({ accountState, todoOverview, todoStatus, onRe
         </div>
       )}
       {accountState.ready && !signedInEmail && (
-        <button className="workbench-login" type="button" onClick={startNavigationLogin}>登录后查看我的清单概览 ↗</button>
+        <button className="workbench-login" type="button" onClick={startNavigationLogin}>登录后查看我的清单概览</button>
       )}
 
       <div className="workbench-backup" aria-labelledby="workbench-backup-heading">
         <div className="workbench-backup-head">
-          <div>
-            <span>BACKUP CENTER</span>
-            <h3 id="workbench-backup-heading">统一备份中心</h3>
-          </div>
+          <h3 id="workbench-backup-heading"><Icon name="backup" />统一备份中心</h3>
           <p>各系统独立备份，文件只下载到本机。</p>
         </div>
         <div className="workbench-backup-grid">
           <article className="workbench-backup-card">
-            <span className="workbench-backup-mark" aria-hidden="true">✎</span>
-            <div className="workbench-backup-copy"><h4>随手记</h4><p>全部笔记、回收站与 Markdown 导出。</p></div>
-            <div className="workbench-backup-actions"><a href="https://notes.sgao.cc/?backup=1">备份与恢复 ↗</a></div>
+            <h4><Icon name="edit" size={18} />随手记</h4>
+            <p>全部笔记、回收站与 Markdown 导出。</p>
+            <div className="workbench-backup-actions"><a href="https://notes.sgao.cc/?backup=1">备份与恢复</a></div>
           </article>
           <article className="workbench-backup-card">
-            <span className="workbench-backup-mark" aria-hidden="true">⌁</span>
-            <div className="workbench-backup-copy">
-              <h4>导航数据</h4>
-              <p>收藏、自定义网站、分类与本机足迹。</p>
-            </div>
+            <h4><Icon name="globe" size={18} />导航数据</h4>
+            <p>收藏、自定义网站、分类与本机足迹。</p>
             <div className="workbench-backup-actions">
               <button type="button" onClick={onExportNavigation}>下载备份</button>
               <button type="button" onClick={onManageNavigationBackup}>导入 / 恢复</button>
             </div>
           </article>
           <article className="workbench-backup-card">
-            <span className="workbench-backup-mark" aria-hidden="true">✓</span>
-            <div className="workbench-backup-copy">
-              <h4>Todo 清单</h4>
-              <p>全部清单、勾选状态和回收站内容。</p>
-            </div>
+            <h4><Icon name="check" size={18} />Todo 清单</h4>
+            <p>全部清单、勾选状态和回收站内容。</p>
             <div className="workbench-backup-actions">
-              <a href="https://todo.sgao.cc/?backup=1">备份与恢复 ↗</a>
+              <a href="https://todo.sgao.cc/?backup=1">备份与恢复</a>
             </div>
           </article>
           <article className="workbench-backup-card">
-            <span className="workbench-backup-mark" aria-hidden="true">▧</span>
-            <div className="workbench-backup-copy">
-              <h4>图片库</h4>
-              <p>按需导出原图 ZIP，或从备份安全恢复。</p>
-            </div>
+            <h4><Icon name="image" size={18} />图片库</h4>
+            <p>按需导出原图 ZIP，或从备份安全恢复。</p>
             <div className="workbench-backup-actions">
-              <a href="https://img.sgao.cc/admin/files/">选择并导出 ↗</a>
-              <a href="https://img.sgao.cc/admin/#backup">导入并恢复 ↗</a>
+              <a href="https://img.sgao.cc/admin/files/">选择并导出</a>
+              <a href="https://img.sgao.cc/admin/#backup">导入并恢复</a>
             </div>
           </article>
         </div>
-        <p className="workbench-backup-note">各系统使用各自的备份文件；恢复前请确认文件来源与内容，不要交叉导入。</p>
+        <p className="workbench-backup-note">恢复前请确认备份来源与内容，只在原系统中导入。</p>
       </div>
     </section>
   );
