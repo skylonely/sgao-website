@@ -11,7 +11,10 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "dist-static/**",
     "todo/dist/**",
+    "**/.vitepress/dist/**",
+    "**/.vitepress/cache/**",
     "next-env.d.ts",
   ]),
   {
