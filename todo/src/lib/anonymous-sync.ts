@@ -1,4 +1,4 @@
-const ANONYMOUS_QUEUE_KEY = "sgao.todo.anonymous-sync.v1";
+export const ANONYMOUS_QUEUE_KEY = "sgao.todo.anonymous-sync.v1";
 
 type PendingCheck = {
   checklistId: string;

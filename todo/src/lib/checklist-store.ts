@@ -1,8 +1,11 @@
 import defaultChecklists from "../../checklists.json";
 
-const CHECKLISTS_STORAGE_KEY = "sgao.todo.checklists.v1";
-const CHECKED_STORAGE_PREFIX = "sgao.todo.checked.v1.";
-const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const CHECKLISTS_STORAGE_KEY = "sgao.todo.checklists.v1";
+export const CHECKED_STORAGE_PREFIX = "sgao.todo.checked.v1.";
+export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+export const MAX_LISTS = 100;
+export const MAX_ITEMS_PER_LIST = 300;
+export const MAX_TOTAL_ITEMS = 500;
 
 export type ChecklistItem = {
   id: string;
@@ -46,6 +49,10 @@ export function defaultLists(): Checklist[] {
   return (defaultChecklists as Checklist[]).map(cloneChecklist);
 }
 
+export function defaultSlugs(): string[] {
+  return (defaultChecklists as Checklist[]).map(({ slug }) => slug);
+}
+
 export function readAllChecklists(): Checklist[] {
   if (typeof window === "undefined") return defaultLists();
 
@@ -78,6 +85,10 @@ export function readTrashedChecklists(): Checklist[] {
   return readAllChecklists()
     .filter((checklist): checklist is Checklist & { deletedAt: string } => Boolean(checklist.deletedAt))
     .sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt));
+}
+
+export function totalItemCount(checklists = readAllChecklists()): number {
+  return checklists.reduce((sum, list) => sum + list.items.length, 0);
 }
 
 export function moveChecklistToTrash(checklistId: string) {
@@ -151,13 +162,22 @@ export function uniqueSlug(title: string, checklists: Checklist[]) {
   return `${base}-${suffix}`;
 }
 
-export function newChecklist(title: string, description: string, checklists: Checklist[]): Checklist {
+export function newChecklist(
+  title: string,
+  description: string,
+  checklists: Checklist[],
+  initialLabels: string[] = [],
+): Checklist {
   return {
     id: `list-${crypto.randomUUID()}`,
     slug: uniqueSlug(title, checklists),
     title: title.trim(),
     description: description.trim(),
-    items: [],
+    items: initialLabels
+      .map((label) => label.trim())
+      .filter(Boolean)
+      .slice(0, MAX_ITEMS_PER_LIST)
+      .map((label) => newChecklistItem(label)),
   };
 }
 
@@ -182,12 +202,21 @@ export function reorderEntries<T>(entries: T[], fromIndex: number, toIndex: numb
 }
 
 export function readLocalCheckedIds(checklistId: string) {
+  if (typeof window === "undefined") return new Set<string>();
   try {
     const parsed = JSON.parse(localStorage.getItem(`${CHECKED_STORAGE_PREFIX}${checklistId}`) || "[]");
     return new Set<string>(Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : []);
   } catch {
     return new Set<string>();
   }
+}
+
+export function readCheckedMap(checklists: Checklist[]): Record<string, Set<string>> {
+  const map: Record<string, Set<string>> = {};
+  for (const list of checklists) {
+    map[list.id] = readLocalCheckedIds(list.id);
+  }
+  return map;
 }
 
 export function writeLocalCheckedIds(checklistId: string, ids: Set<string>) {

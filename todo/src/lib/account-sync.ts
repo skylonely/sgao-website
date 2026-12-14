@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { useSyncExternalStore } from "react";
 import {
   defaultLists,
   readAllChecklists,
@@ -11,12 +11,12 @@ import {
 
 const API_ORIGIN = "https://api.sgao.cc";
 const VISITOR_KEY = "sgao.travel.checklist.visitor";
-const ACCOUNT_SYNC_CACHE_KEY = "sgao.todo.account-sync.v1";
+export const ACCOUNT_SYNC_CACHE_KEY = "sgao.todo.account-sync.v1";
 const ACCOUNT_REFRESH_INTERVAL_MS = 10_000;
 export const TODO_DATA_CHANGED_EVENT = "sgao:todo-data-changed";
 
 type Account = { id: string; email: string };
-type SyncedChecklist = Checklist & {
+type SyncedChecklist = Omit<Checklist, "deletedAt" | "items"> & {
   deletedAt?: string | null;
   items: Array<Checklist["items"][number] & { checked: boolean }>;
 };
@@ -34,9 +34,20 @@ type CachedAccountSync = {
   pending: boolean;
 };
 
+export type AccountState = {
+  ready: boolean;
+  signedIn: boolean;
+  syncing: boolean;
+  conflict: boolean;
+  online: boolean;
+  email: string;
+  lastSyncedAt: string;
+  message: string;
+};
+
 class SyncConflictError extends Error {}
 
-export const accountState = reactive({
+let state: AccountState = {
   ready: false,
   signedIn: false,
   syncing: false,
@@ -45,7 +56,27 @@ export const accountState = reactive({
   email: "",
   lastSyncedAt: "",
   message: "正在检查账号…",
-});
+};
+
+const listeners = new Set<() => void>();
+
+function updateState(patch: Partial<AccountState>) {
+  state = { ...state, ...patch };
+  listeners.forEach((listener) => listener());
+}
+
+export function getAccountState(): AccountState {
+  return state;
+}
+
+export function subscribeAccountState(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useAccountState(): AccountState {
+  return useSyncExternalStore(subscribeAccountState, getAccountState, getAccountState);
+}
 
 let initializePromise: Promise<void> | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -78,11 +109,11 @@ function readCachedAccountSync(): CachedAccountSync | undefined {
 }
 
 function persistAccountSync() {
-  if (!accountState.email) return;
+  if (!state.email) return;
   localStorage.setItem(ACCOUNT_SYNC_CACHE_KEY, JSON.stringify({
-    email: accountState.email,
+    email: state.email,
     revision: currentRevision,
-    lastSyncedAt: accountState.lastSyncedAt,
+    lastSyncedAt: state.lastSyncedAt,
     pending: pendingLocalChanges,
   } satisfies CachedAccountSync));
 }
@@ -92,7 +123,7 @@ function setPendingLocalChanges(pending: boolean) {
   persistAccountSync();
 }
 
-function visitorId() {
+export function getVisitorId() {
   const existing = localStorage.getItem(VISITOR_KEY);
   if (existing) return existing;
   const id = crypto.randomUUID();
@@ -119,7 +150,7 @@ async function copyAnonymousChecksToLocal() {
   await Promise.all(defaultLists().map(async (list) => {
     try {
       const response = await fetch(`/api/v1/checklists/${list.id}`, {
-        headers: { "X-Checklist-Visitor": visitorId() },
+        headers: { "X-Checklist-Visitor": getVisitorId() },
       });
       if (!response.ok) return;
       const body = await response.json() as { data?: { checkedItemIds?: unknown } };
@@ -156,7 +187,7 @@ function snapshotsMatch(lists: SyncedChecklist[]) {
 
 function setSyncMetadata(snapshot: Pick<AccountSnapshot, "revision" | "updatedAt">) {
   currentRevision = snapshot.revision;
-  accountState.lastSyncedAt = snapshot.updatedAt ?? "";
+  updateState({ lastSyncedAt: snapshot.updatedAt ?? "" });
   persistAccountSync();
 }
 
@@ -164,18 +195,19 @@ function startNetworkListeners() {
   if (networkListenersInstalled) return;
   networkListenersInstalled = true;
   window.addEventListener("offline", () => {
-    accountState.online = false;
-    accountState.syncing = false;
-    accountState.message = pendingLocalChanges
-      ? "离线修改已保存，联网后自动同步"
-      : "当前离线，数据仍可在本机使用";
+    updateState({
+      online: false,
+      syncing: false,
+      message: pendingLocalChanges
+        ? "离线修改已保存，联网后自动同步"
+        : "当前离线，数据仍可在本机使用",
+    });
   });
   window.addEventListener("online", () => {
-    accountState.online = true;
-    if (!accountState.signedIn) return;
+    updateState({ online: true });
+    if (!state.signedIn) return;
     if (pendingLocalChanges) {
-      accountState.syncing = true;
-      accountState.message = "网络已恢复，正在同步…";
+      updateState({ syncing: true, message: "网络已恢复，正在同步…" });
       scheduleUpload(0);
     } else {
       void refreshAccountSnapshot();
@@ -251,30 +283,30 @@ async function prepareSyncConflict() {
   try {
     conflictSnapshot = await requestAccountSnapshot();
     setSyncMetadata(conflictSnapshot);
-    accountState.conflict = true;
-    accountState.message = "另一台设备已有更新，请选择保留版本";
+    updateState({
+      conflict: true,
+      message: "另一台设备已有更新，请选择保留版本",
+    });
   } catch {
-    accountState.message = "检测到同步冲突，读取云端版本失败";
+    updateState({ message: "检测到同步冲突，读取云端版本失败" });
     scheduleUpload(5_000);
   }
 }
 
 async function flushAccountSnapshot() {
-  if (!accountState.signedIn) return;
-  if (!accountState.online) {
-    accountState.syncing = false;
-    accountState.message = "离线修改已保存，联网后自动同步";
+  if (!state.signedIn) return;
+  if (!state.online) {
+    updateState({ syncing: false, message: "离线修改已保存，联网后自动同步" });
     return;
   }
   const generation = changeGeneration;
-  accountState.syncing = true;
-  accountState.message = "正在同步…";
+  updateState({ syncing: true, message: "正在同步…" });
 
   try {
     await uploadSnapshot();
     if (generation === changeGeneration) {
       setPendingLocalChanges(false);
-      accountState.message = "已同步到账号";
+      updateState({ message: "已同步到账号" });
     } else {
       scheduleUpload(100);
     }
@@ -282,14 +314,15 @@ async function flushAccountSnapshot() {
     if (error instanceof SyncConflictError) {
       await prepareSyncConflict();
     } else {
-      accountState.online = navigator.onLine;
-      accountState.message = accountState.online
-        ? "同步失败，稍后自动重试"
-        : "离线修改已保存，联网后自动同步";
-      if (accountState.online) scheduleUpload(5_000);
+      const online = navigator.onLine;
+      updateState({
+        online,
+        message: online ? "同步失败，稍后自动重试" : "离线修改已保存，联网后自动同步",
+      });
+      if (online) scheduleUpload(5_000);
     }
   } finally {
-    if (!pendingLocalChanges) accountState.syncing = false;
+    if (!pendingLocalChanges) updateState({ syncing: false });
   }
 }
 
@@ -302,10 +335,10 @@ function scheduleUpload(delay: number) {
 }
 
 export async function refreshAccountSnapshot() {
-  if (!accountState.online
-    || !accountState.signedIn
-    || accountState.syncing
-    || accountState.conflict
+  if (!state.online
+    || !state.signedIn
+    || state.syncing
+    || state.conflict
     || pendingLocalChanges) return;
   if (refreshPromise) return refreshPromise;
 
@@ -313,18 +346,18 @@ export async function refreshAccountSnapshot() {
     let refreshMarkedSyncing = false;
     try {
       const snapshot = await requestAccountSnapshot();
-      if (pendingLocalChanges || accountState.conflict) return;
+      if (pendingLocalChanges || state.conflict) return;
       setSyncMetadata(snapshot);
       if (!snapshotsMatch(snapshot.lists)) {
-        accountState.syncing = true;
+        updateState({ syncing: true });
         refreshMarkedSyncing = true;
         applySnapshot(snapshot.lists);
-        accountState.message = "已自动刷新账号数据";
+        updateState({ message: "已自动刷新账号数据" });
       }
     } catch {
-      accountState.message = "自动刷新失败，将继续重试";
+      updateState({ message: "自动刷新失败，将继续重试" });
     } finally {
-      if (refreshMarkedSyncing && !pendingLocalChanges) accountState.syncing = false;
+      if (refreshMarkedSyncing && !pendingLocalChanges) updateState({ syncing: false });
       refreshPromise = undefined;
     }
   })();
@@ -343,55 +376,60 @@ export async function initializeAccountSync() {
       const account = snapshot.account;
       if (!account) throw new Error("Invalid account response");
 
-      accountState.signedIn = true;
-      accountState.email = account.email;
-      accountState.syncing = true;
+      updateState({ signedIn: true, email: account.email, syncing: true });
       if (cached?.pending && cached.email === account.email) {
         currentRevision = cached.revision;
-        accountState.lastSyncedAt = cached.lastSyncedAt;
+        updateState({ lastSyncedAt: cached.lastSyncedAt });
         if (snapshot.revision === cached.revision) {
           await flushAccountSnapshot();
         } else {
           conflictSnapshot = snapshot;
           setSyncMetadata(snapshot);
-          accountState.conflict = true;
-          accountState.message = "离线期间云端也有更新，请选择保留版本";
+          updateState({
+            conflict: true,
+            message: "离线期间云端也有更新，请选择保留版本",
+          });
         }
       } else if (snapshot.initialized) {
         setPendingLocalChanges(false);
         setSyncMetadata(snapshot);
         applySnapshot(snapshot.lists);
-        accountState.message = "账号数据已同步";
+        updateState({ message: "账号数据已同步" });
       } else {
         setSyncMetadata(snapshot);
         await copyAnonymousChecksToLocal();
         await uploadSnapshot();
         setPendingLocalChanges(false);
-        accountState.message = "已把此设备的清单存入账号";
+        updateState({ message: "已把此设备的清单存入账号" });
       }
       startAutomaticRefresh();
     } catch {
-      accountState.online = navigator.onLine;
+      const online = navigator.onLine;
       if (cached) {
-        accountState.signedIn = true;
-        accountState.email = cached.email;
         currentRevision = cached.revision;
-        accountState.lastSyncedAt = cached.lastSyncedAt;
         pendingLocalChanges = cached.pending;
-        accountState.message = accountState.online
-          ? "暂时无法连接账号，修改会保存在本机"
-          : "当前离线，修改会在联网后同步";
+        updateState({
+          online,
+          signedIn: true,
+          email: cached.email,
+          lastSyncedAt: cached.lastSyncedAt,
+          message: online
+            ? "暂时无法连接账号，修改会保存在本机"
+            : "当前离线，修改会在联网后同步",
+        });
         startAutomaticRefresh();
       } else {
-        accountState.signedIn = false;
-        accountState.email = "";
-        accountState.message = accountState.online
-          ? "未登录，数据仅保存在此设备"
-          : "当前离线，数据仅保存在此设备";
+        updateState({
+          online,
+          signedIn: false,
+          email: "",
+          message: online
+            ? "未登录，数据仅保存在此设备"
+            : "当前离线，数据仅保存在此设备",
+        });
       }
     } finally {
-      accountState.ready = true;
-      accountState.syncing = false;
+      updateState({ ready: true, syncing: false });
     }
   })();
   return initializePromise;
@@ -399,20 +437,18 @@ export async function initializeAccountSync() {
 
 export function scheduleAccountSync() {
   emitDataChanged();
-  if (!accountState.signedIn) return;
+  if (!state.signedIn) return;
   setPendingLocalChanges(true);
   changeGeneration += 1;
-  if (accountState.conflict) {
-    accountState.message = "存在同步冲突，请先选择保留版本";
+  if (state.conflict) {
+    updateState({ message: "存在同步冲突，请先选择保留版本" });
     return;
   }
-  if (!accountState.online) {
-    accountState.syncing = false;
-    accountState.message = "离线修改已保存，联网后自动同步";
+  if (!state.online) {
+    updateState({ syncing: false, message: "离线修改已保存，联网后自动同步" });
     return;
   }
-  accountState.syncing = true;
-  accountState.message = "正在同步…";
+  updateState({ syncing: true, message: "正在同步…" });
   scheduleUpload(300);
 }
 
@@ -422,17 +458,21 @@ export function useRemoteConflictVersion() {
   setSyncMetadata(conflictSnapshot);
   conflictSnapshot = undefined;
   setPendingLocalChanges(false);
-  accountState.conflict = false;
-  accountState.syncing = false;
-  accountState.message = "已使用云端版本";
+  updateState({
+    conflict: false,
+    syncing: false,
+    message: "已使用云端版本",
+  });
 }
 
 export function keepLocalConflictVersion() {
   if (!conflictSnapshot) return;
   conflictSnapshot = undefined;
-  accountState.conflict = false;
-  accountState.syncing = true;
-  accountState.message = "正在用本机版本更新云端…";
+  updateState({
+    conflict: false,
+    syncing: true,
+    message: "正在用本机版本更新云端…",
+  });
   scheduleUpload(0);
 }
 
@@ -443,11 +483,13 @@ export function startLogin() {
 
 export function openLogout() {
   window.open(`${API_ORIGIN}/cdn-cgi/access/logout`, "_blank", "noopener,noreferrer");
-  accountState.signedIn = false;
-  accountState.conflict = false;
-  accountState.email = "";
-  accountState.lastSyncedAt = "";
   pendingLocalChanges = false;
   localStorage.removeItem(ACCOUNT_SYNC_CACHE_KEY);
-  accountState.message = "退出页面已打开；本地清单仍保留在此设备";
+  updateState({
+    signedIn: false,
+    conflict: false,
+    email: "",
+    lastSyncedAt: "",
+    message: "退出页面已打开；本地清单仍保留在此设备",
+  });
 }

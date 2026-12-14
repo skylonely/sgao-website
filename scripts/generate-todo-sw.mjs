@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const outputDirectory = path.resolve("todo/.vitepress/dist");
+const outputDirectory = path.resolve("todo/dist");
 
 async function filesIn(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -40,12 +40,6 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
-function navigationFallback(pathname) {
-  if (pathname.startsWith("/lists/")) return "/list.html";
-  if (pathname === "/travel" || pathname === "/travel/") return "/travel.html";
-  return "/index.html";
-}
-
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -58,7 +52,7 @@ self.addEventListener("fetch", (event) => {
           if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
           return response;
         })
-        .catch(async () => (await caches.match(request)) || caches.match(navigationFallback(url.pathname))),
+        .catch(async () => (await caches.match(request)) || caches.match("/index.html")),
     );
     return;
   }

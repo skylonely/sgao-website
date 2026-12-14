@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SGAO Todo · 我的清单</title>
+  <meta name="description" content="SGAO 的个人待办与分类清单，支持离线使用与跨设备同步。">
+  <meta name="theme-color" content="#f6f8fc">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/icons/todo-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem("sgao.todo.theme");
+        const dark = saved === "dark" || (!saved && matchMedia("(prefers-color-scheme: dark)").matches);
+        const theme = dark ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#101625" : "#f6f8fc");
+      } catch {}
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <noscript>
+    <p style="padding:20px;font-family:sans-serif;text-align:center;">
+      SGAO Todo 需要启用 JavaScript 以加载并保存您的本地清单。
+    </p>
+  </noscript>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

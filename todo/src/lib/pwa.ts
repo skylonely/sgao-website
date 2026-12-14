@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { useSyncExternalStore } from "react";
 
 type InstallChoice = { outcome: "accepted" | "dismissed"; platform: string };
 type BeforeInstallPromptEvent = Event & {
@@ -6,14 +6,43 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<InstallChoice>;
 };
 
-export const pwaState = reactive({
+export type PwaState = {
+  supported: boolean;
+  installed: boolean;
+  installAvailable: boolean;
+  manualInstallHint: boolean;
+  offlineReady: boolean;
+  updateReady: boolean;
+};
+
+let state: PwaState = {
   supported: false,
   installed: false,
   installAvailable: false,
   manualInstallHint: false,
   offlineReady: false,
   updateReady: false,
-});
+};
+
+const listeners = new Set<() => void>();
+
+function updateState(patch: Partial<PwaState>) {
+  state = { ...state, ...patch };
+  listeners.forEach((listener) => listener());
+}
+
+export function getPwaState(): PwaState {
+  return state;
+}
+
+export function subscribePwaState(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function usePwaState(): PwaState {
+  return useSyncExternalStore(subscribePwaState, getPwaState, getPwaState);
+}
 
 let installPrompt: BeforeInstallPromptEvent | undefined;
 let registration: ServiceWorkerRegistration | undefined;
@@ -27,13 +56,13 @@ function isStandalone() {
 
 function watchRegistration(candidate: ServiceWorkerRegistration) {
   registration = candidate;
-  if (candidate.waiting) pwaState.updateReady = true;
+  if (candidate.waiting) updateState({ updateReady: true });
   candidate.addEventListener("updatefound", () => {
     const worker = candidate.installing;
     if (!worker) return;
     worker.addEventListener("statechange", () => {
       if (worker.state === "installed" && navigator.serviceWorker.controller) {
-        pwaState.updateReady = true;
+        updateState({ updateReady: true });
       }
     });
   });
@@ -42,23 +71,24 @@ function watchRegistration(candidate: ServiceWorkerRegistration) {
 export function initializePwa() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
-  pwaState.installed = isStandalone();
-  pwaState.manualInstallHint = !pwaState.installed
-    && /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const installed = isStandalone();
+  updateState({
+    installed,
+    manualInstallHint: !installed && /iPad|iPhone|iPod/.test(navigator.userAgent),
+  });
 
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     installPrompt = event as BeforeInstallPromptEvent;
-    pwaState.installAvailable = true;
+    updateState({ installAvailable: true });
   });
   window.addEventListener("appinstalled", () => {
     installPrompt = undefined;
-    pwaState.installAvailable = false;
-    pwaState.installed = true;
+    updateState({ installAvailable: false, installed: true });
   });
 
   if (!("serviceWorker" in navigator) || !import.meta.env.PROD) return;
-  pwaState.supported = true;
+  updateState({ supported: true });
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (activatingUpdate) window.location.reload();
   });
@@ -67,8 +97,8 @@ export function initializePwa() {
       watchRegistration(candidate);
       return navigator.serviceWorker.ready;
     })
-    .then(() => { pwaState.offlineReady = true; })
-    .catch(() => { pwaState.offlineReady = false; });
+    .then(() => { updateState({ offlineReady: true }); })
+    .catch(() => { updateState({ offlineReady: false }); });
 
   const checkForUpdate = () => {
     if (document.visibilityState === "visible") void registration?.update();
@@ -81,7 +111,7 @@ export async function installPwa() {
   if (!installPrompt) return;
   await installPrompt.prompt();
   const choice = await installPrompt.userChoice;
-  if (choice.outcome === "accepted") pwaState.installAvailable = false;
+  if (choice.outcome === "accepted") updateState({ installAvailable: false });
   installPrompt = undefined;
 }
 

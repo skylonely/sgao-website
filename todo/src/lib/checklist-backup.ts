@@ -1,5 +1,8 @@
 import {
   cleanupExpiredTrash,
+  MAX_ITEMS_PER_LIST,
+  MAX_LISTS,
+  MAX_TOTAL_ITEMS,
   readAllChecklists,
   readLocalCheckedIds,
   removeLocalCheckedIds,
@@ -9,12 +12,9 @@ import {
   type Checklist,
 } from "./checklist-store";
 
-const BACKUP_FORMAT = "sgao-todo-backup";
-const BACKUP_VERSION = 1;
-const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
-const MAX_LISTS = 100;
-const MAX_ITEMS_PER_LIST = 300;
-const MAX_TOTAL_ITEMS = 500;
+export const BACKUP_FORMAT = "sgao-todo-backup";
+export const BACKUP_VERSION = 1;
+export const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
 const IDENTIFIER_PATTERN = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -54,9 +54,9 @@ function normalizeBackupChecklist(value: unknown): BackupChecklist {
   }
 
   const itemIds = new Set<string>();
-  const items = list.items.map((value) => {
-    if (!value || typeof value !== "object") fail("备份中存在无效项目。");
-    const item = value as Record<string, unknown>;
+  const items = list.items.map((candidate) => {
+    if (!candidate || typeof candidate !== "object") fail("备份中存在无效项目。");
+    const item = candidate as Record<string, unknown>;
     if (!validText(item.id, 80) || !IDENTIFIER_PATTERN.test(item.id) || itemIds.has(item.id)) {
       fail("备份中存在重复或无效的项目 ID。");
     }

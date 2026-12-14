@@ -56,7 +56,7 @@ sgao-website/
 │   └── index.md            # 知识库首页
 ├── public/                 # 主站静态资源
 ├── travel/                 # 独立旅行站的 VitePress 配置
-├── todo/                   # 独立 Todo 站的 VitePress 配置与 Worker
+├── todo/                   # 独立 Todo 站的 React SPA 与 Worker
 ├── worker/                 # 主站 Cloudflare Worker 入口
 ├── package.json            # 依赖与脚本
 ├── wrangler.jsonc          # 主站 Worker 配置
