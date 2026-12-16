@@ -204,7 +204,7 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   align-self: stretch;
-  gap: 28px;
+  gap: clamp(16px, 2vw, 24px);
   font-size: 0.9375rem;
   font-weight: 500;
   color: var(--muted);

@@ -14,6 +14,7 @@ const { hasSidebar } = useSidebar();
         <a href="https://todo.sgao.cc" rel="noopener">轻清单</a>
         <a href="https://notes.sgao.cc" rel="noopener">随手记</a>
         <a href="https://travel.sgao.cc" rel="noopener">旅行站</a>
+        <a href="https://img.sgao.cc/admin/" rel="noopener">图片中心</a>
         <a
           href="https://github.com/skylonely/sgao-website"
           target="_blank"

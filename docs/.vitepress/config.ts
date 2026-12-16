@@ -49,6 +49,7 @@ export default withMermaid(
             { text: "轻清单 · Todo", link: "https://todo.sgao.cc" },
             { text: "随手记 · Notes", link: "https://notes.sgao.cc" },
             { text: "旅行站 · Travel", link: "https://travel.sgao.cc" },
+            { text: "图片中心 · Images", link: "https://img.sgao.cc/admin/" },
           ],
         },
       ],
