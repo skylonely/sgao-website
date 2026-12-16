@@ -17,6 +17,7 @@ import Workbench from "./Workbench";
 import SiteMark from "./SiteMark";
 import NavigationSearch, { type SearchEngine } from "./NavigationSearch";
 import SkyScene from "./SkyScene";
+import { handleCardPointerEnter, handleCardPointerLeave, handleCardPointerMove } from "./card-motion";
 import { BrandMark, Icon, type IconName } from "./NavIcon";
 import {
   NAVIGATION_DATA_CHANGED_EVENT, NAVIGATION_LOCAL_CHANGED_EVENT, NAVIGATION_STORAGE_KEYS,
@@ -873,13 +874,9 @@ export default function Navigator() {
                       className={`site-card${site.isCustom ? " is-custom" : ""}`}
                       key={site.id}
                       style={{ "--delay": `${Math.min(groupIndex * 30 + index * 45, 300)}ms` } as React.CSSProperties}
-                      onPointerMove={(event) => {
-                        if (event.pointerType !== "mouse") return;
-                        const card = event.currentTarget;
-                        const rect = card.getBoundingClientRect();
-                        card.style.setProperty("--glow-x", event.clientX - rect.left + "px");
-                        card.style.setProperty("--glow-y", event.clientY - rect.top + "px");
-                      }}
+                      onPointerEnter={handleCardPointerEnter}
+                      onPointerMove={(event) => handleCardPointerMove(event, 6)}
+                      onPointerLeave={handleCardPointerLeave}
                     >
                       <a className="site-link" href={site.url} target="_blank" rel="noreferrer"
                         onClick={() => recordVisit(site)}>

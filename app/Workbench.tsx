@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from "./NavIcon";
+import { handleCardPointerEnter, handleCardPointerLeave, handleCardPointerMove } from "./card-motion";
 import { startNavigationLogin, type NavigationAccountState } from "./navigation-sync";
 import { type TodoOverview, type TodoOverviewStatus } from "./workbench-data";
 
@@ -41,7 +42,13 @@ export default function Workbench({ accountState, todoOverview, todoStatus, onRe
       <h2 id="workbench-heading"><Icon name="workbench" size={22} />我的工作台</h2>
       <div className="workbench-grid">
         {shortcuts.map((shortcut) => (
-          <article className="workbench-shortcut" key={shortcut.href}>
+          <article
+            className="workbench-shortcut"
+            key={shortcut.href}
+            onPointerEnter={handleCardPointerEnter}
+            onPointerMove={(event) => handleCardPointerMove(event, 5.5)}
+            onPointerLeave={handleCardPointerLeave}
+          >
             <a className="workbench-shortcut-main" href={shortcut.href}>
               <span className="workbench-shortcut-mark"><Icon name={shortcut.mark} /></span>
               <strong>{shortcut.name}</strong>
@@ -99,12 +106,22 @@ export default function Workbench({ accountState, todoOverview, todoStatus, onRe
           <p>各系统独立备份，文件只下载到本机。</p>
         </div>
         <div className="workbench-backup-grid">
-          <article className="workbench-backup-card">
+          <article
+            className="workbench-backup-card"
+            onPointerEnter={handleCardPointerEnter}
+            onPointerMove={(event) => handleCardPointerMove(event, 4.5)}
+            onPointerLeave={handleCardPointerLeave}
+          >
             <h4><Icon name="edit" size={18} />随手记</h4>
             <p>全部笔记、回收站与 Markdown 导出。</p>
             <div className="workbench-backup-actions"><a href="https://notes.sgao.cc/?backup=1">备份与恢复</a></div>
           </article>
-          <article className="workbench-backup-card">
+          <article
+            className="workbench-backup-card"
+            onPointerEnter={handleCardPointerEnter}
+            onPointerMove={(event) => handleCardPointerMove(event, 4.5)}
+            onPointerLeave={handleCardPointerLeave}
+          >
             <h4><Icon name="globe" size={18} />导航数据</h4>
             <p>收藏、自定义网站、分类与本机足迹。</p>
             <div className="workbench-backup-actions">
@@ -112,14 +129,24 @@ export default function Workbench({ accountState, todoOverview, todoStatus, onRe
               <button type="button" onClick={onManageNavigationBackup}>导入 / 恢复</button>
             </div>
           </article>
-          <article className="workbench-backup-card">
+          <article
+            className="workbench-backup-card"
+            onPointerEnter={handleCardPointerEnter}
+            onPointerMove={(event) => handleCardPointerMove(event, 4.5)}
+            onPointerLeave={handleCardPointerLeave}
+          >
             <h4><Icon name="check" size={18} />Todo 清单</h4>
             <p>全部清单、勾选状态和回收站内容。</p>
             <div className="workbench-backup-actions">
               <a href="https://todo.sgao.cc/?backup=1">备份与恢复</a>
             </div>
           </article>
-          <article className="workbench-backup-card">
+          <article
+            className="workbench-backup-card"
+            onPointerEnter={handleCardPointerEnter}
+            onPointerMove={(event) => handleCardPointerMove(event, 4.5)}
+            onPointerLeave={handleCardPointerLeave}
+          >
             <h4><Icon name="image" size={18} />图片库</h4>
             <p>按需导出原图 ZIP，或从备份安全恢复。</p>
             <div className="workbench-backup-actions">

@@ -28,6 +28,28 @@ function PaperPlane() {
   );
 }
 
+function spawnClickSparks(x: number, y: number) {
+  if (
+    typeof document === "undefined" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    return;
+  }
+  const host = document.createElement("span");
+  host.className = "click-spark-burst";
+  host.setAttribute("aria-hidden", "true");
+  host.style.left = `${x}px`;
+  host.style.top = `${y}px`;
+  for (let i = 0; i < 8; i += 1) {
+    const ray = document.createElement("i");
+    ray.style.setProperty("--angle", `${i * 45 + (i % 2 ? 12 : -6)}deg`);
+    ray.style.setProperty("--dist", `${24 + (i % 3) * 10}px`);
+    host.append(ray);
+  }
+  document.body.append(host);
+  window.setTimeout(() => host.remove(), 620);
+}
+
 export default function SkyScene({ children }: { children: ReactNode }) {
   const scene = useRef<HTMLElement>(null);
   const [paused, setPaused] = useState(false);
@@ -41,35 +63,71 @@ export default function SkyScene({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (paused) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0 || event.pointerType !== "mouse") return;
+      spawnClickSparks(event.clientX, event.clientY);
+    };
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [paused]);
+
   return (
     <section
       ref={scene}
       className={paused ? "hero paused" : "hero"}
+      onPointerEnter={(event) => {
+        if (paused || event.pointerType !== "mouse") return;
+        const area = event.currentTarget.getBoundingClientRect();
+        event.currentTarget.style.setProperty("--cursor-x", `${event.clientX - area.left}px`);
+        event.currentTarget.style.setProperty("--cursor-y", `${event.clientY - area.top}px`);
+        event.currentTarget.classList.add("cursor-active");
+      }}
       onPointerMove={(event) => {
         if (paused || event.pointerType !== "mouse") return;
         const area = event.currentTarget.getBoundingClientRect();
-        const x = (event.clientX - area.left) / area.width - .5;
-        const y = (event.clientY - area.top) / area.height - .5;
-        event.currentTarget.style.setProperty("--drift-x", x * 32 + "px");
-        event.currentTarget.style.setProperty("--drift-y", y * 20 + "px");
+        const px = event.clientX - area.left;
+        const py = event.clientY - area.top;
+        const x = px / area.width - 0.5;
+        const y = py / area.height - 0.5;
+        event.currentTarget.style.setProperty("--drift-x", `${(x * 38).toFixed(1)}px`);
+        event.currentTarget.style.setProperty("--drift-y", `${(y * 24).toFixed(1)}px`);
+        event.currentTarget.style.setProperty("--plane-bank", `${(x * 14).toFixed(1)}deg`);
+        event.currentTarget.style.setProperty("--cursor-x", `${px.toFixed(1)}px`);
+        event.currentTarget.style.setProperty("--cursor-y", `${py.toFixed(1)}px`);
       }}
       onPointerLeave={(event) => {
+        event.currentTarget.classList.remove("cursor-active");
         event.currentTarget.style.removeProperty("--drift-x");
         event.currentTarget.style.removeProperty("--drift-y");
+        event.currentTarget.style.removeProperty("--plane-bank");
       }}
     >
       <div className="hero-decoration" aria-hidden="true">
         <div className="landscape" />
+        <div className="aurora" />
+        <div className="hero-cursor-glow" />
         <div className="starlight">
-          {Array.from({ length: 32 }, (_, i) => (
+          {Array.from({ length: 36 }, (_, i) => (
             <i key={i} style={{
               left: (i * 41 + 5) % 98 + "%",
-              top: (i * 31 + 7) % 58 + "%",
-              animationDelay: -i * .47 + "s",
+              top: (i * 31 + 7) % 60 + "%",
+              animationDelay: -i * 0.47 + "s",
             }} />
           ))}
         </div>
-        <div className="meteors"><i /><i /><i /></div>
+        <div className="fireflies">
+          {Array.from({ length: 16 }, (_, i) => (
+            <i key={i} style={{
+              left: (i * 29 + 8) % 94 + "%",
+              top: (i * 23 + 38) % 88 + "%",
+              animationDelay: `${-(i * 0.73).toFixed(2)}s`,
+              animationDuration: `${6.2 + (i % 5) * 1.4}s`,
+            }} />
+          ))}
+        </div>
+        <div className="meteors"><i /><i /><i /><i /><i /></div>
         <div className="flight">
           <svg className="vapor" viewBox="0 0 230 110" fill="none">
             <path d="M1 105C60 95 145 30 103 23 65 17 83 125 228 8"
