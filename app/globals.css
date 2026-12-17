@@ -499,17 +499,136 @@ button svg { flex: none; }
   0% { opacity: .85; transform: scale(.55); }
   100% { opacity: 0; transform: scale(1.75); }
 }
-.site-card.is-custom { padding-bottom: 38px; }
-.site-card.is-custom .site-card-actions { top: auto; bottom: 7px; flex-direction: row; }
-.site-card.is-custom .site-link h3 { padding-right: 0; }
+.site-card.is-custom[draggable="true"] .site-link { cursor: grab; }
+.site-card.is-custom[draggable="true"] .site-link:active { cursor: grabbing; }
+.site-card.is-dragging {
+  opacity: .42;
+  border-style: dashed;
+  border-color: var(--accent);
+  transform: scale(.97) !important;
+}
+.site-card.is-drop-target {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent), 0 18px 36px #ff7b5426 !important;
+  transform: translateY(-4px) scale(1.03) !important;
+}
+.site-card.is-managing {
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+  box-shadow: 0 16px 38px #08122d36, 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+  animation: card-jiggle .34s ease;
+}
+@keyframes card-jiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-1.6deg) scale(1.015); }
+  65% { transform: rotate(1.4deg) scale(1.015); }
+}
 .site-grid.compact .site-link { gap: 10px; padding: 14px; }
 .site-grid.compact .site-mark { width: 34px; height: 34px; border-radius: 10px; }
 .site-grid.compact .site-link h3 { font-size: 15px; }
 .site-grid.compact .site-link p { display: none; }
-.site-grid.compact .site-card:not(.is-custom) .site-card-actions { top: 15px; right: 6px; flex-direction: row; }
-.site-grid.compact .site-card:not(.is-custom):hover h3 { padding-right: 53px; }
-.site-card:not(.is-custom) .site-copy-button { opacity: 0; transform: translateY(-4px) scale(.85); pointer-events: none; }
-.site-card:is(:hover,:focus-within) .site-copy-button { opacity: 1; transform: none; pointer-events: auto; }
+.site-grid.compact .site-card .site-card-actions { top: 15px; right: 6px; flex-direction: row; }
+.site-grid.compact .site-card:hover h3 { padding-right: 56px; }
+.site-grid.compact .site-card.is-custom:hover h3 { padding-right: 84px; }
+.site-card .site-copy-button,
+.site-card .site-more-button { opacity: 0; transform: translateY(-4px) scale(.85); pointer-events: none; }
+.site-card:is(:hover,:focus-within) .site-copy-button,
+.site-card:is(:hover,:focus-within) .site-more-button { opacity: 1; transform: none; pointer-events: auto; }
+.site-more-button { font-size: 16px; font-weight: 700; letter-spacing: 1px; line-height: 1; }
+
+.site-manage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  animation: manage-pop .22s cubic-bezier(.2, 1.45, .38, 1) both;
+}
+@keyframes manage-pop {
+  from { opacity: 0; transform: scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+.site-manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.site-manage-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  transition: background .18s, color .18s, transform .22s;
+}
+.site-manage-close:hover { background: var(--surface-2); color: var(--ink); transform: rotate(90deg); }
+.site-manage-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.site-manage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 560;
+  transition: background .18s, border-color .18s, color .18s, transform .22s cubic-bezier(.2, 1.5, .38, 1);
+}
+.site-manage-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  transform: translateY(-1px);
+}
+.site-manage-btn.danger {
+  color: #e04856;
+  border-color: #e0485638;
+  background: #e0485614;
+}
+.site-manage-btn.danger:hover {
+  background: #e04856;
+  border-color: #e04856;
+  color: #fff;
+}
+.site-manage-order {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.site-manage-order button {
+  height: 26px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  transition: background .16s, color .16s, border-color .16s;
+}
+.site-manage-order button:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--ink);
+}
 @media (hover: hover) {
   .site-card::before {
     content: "";
@@ -1068,6 +1187,9 @@ footer {
   .category-pills { flex-wrap: nowrap; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
   .category-pills button { white-space: nowrap; flex: none; height: 36px; gap: 6px; }
 }
+@media (hover: none) {
+  .site-card .site-more-button { opacity: .72; transform: none; pointer-events: auto; }
+}
 @media (max-width: 760px) {
   .site-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   .site-grid .site-link { padding: 15px; gap: 12px; }
@@ -1075,9 +1197,6 @@ footer {
   .site-mark { width: 36px; height: 36px; border-radius: 10px; }
   .site-card-actions { top: 6px; right: 5px; }
   .site-card-actions .site-copy-button { display: none; }
-  .site-card.is-custom { padding-bottom: 36px; }
-  .site-card.is-custom .site-card-actions { right: 5px; }
-  .site-card.is-custom .site-card-actions button { width: 30px; }
 }
 @media (max-width: 680px) {
   .brand { font-size: 18px; gap: 6px; letter-spacing: 0; }
@@ -1115,8 +1234,6 @@ footer {
   .site-link p { font-size: 13px; }
   .site-card-actions { right: 2px; top: 7px; }
   .site-grid.compact { grid-template-columns: 1fr; }
-  .site-card.is-custom { grid-column: 1 / -1; }
-  .site-card.is-custom .site-card-actions button { width: 40px; height: 36px; }
   footer { flex-direction: column; align-items: flex-start; }
 }
 @media (max-width: 370px) {

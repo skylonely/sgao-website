@@ -6,7 +6,7 @@ async function load(path) {
   const output = await build({ entryPoints: [new URL(path, import.meta.url).pathname], bundle: true, format: "esm", platform: "browser", write: false });
   return import(`data:text/javascript;base64,${Buffer.from(output.outputFiles[0].text).toString("base64")}`);
 }
-const { canMoveNavigationSite, moveNavigationSite, moveNavigationCategory } = await load("../app/navigation-order.ts");
+const { canMoveNavigationSite, moveNavigationSite, reorderNavigationSite, moveNavigationCategory } = await load("../app/navigation-order.ts");
 const { parseNavigationBackup, createNavigationImportPreview } = await load("../app/navigation-backup.ts");
 const site = (id, category) => ({ id: `custom-${id}`, name: id, url: `https://${id}.example/`, desc: id, category, tags: ["自定义"], isCustom: true });
 const category = (id) => ({ id: `custom-nav-${id}`, name: id, icon: "◇", eyebrow: "MY NAVIGATION", isCustom: true });
@@ -88,4 +88,14 @@ test("sorting at capacity does not add entries, alter limits or generate new IDs
   assert.equal(next.customSites.length, 500); assert.equal(next.customNavigations.length, 100);
   assert.deepEqual(new Set(ids(next.customSites)), new Set(ids(full.customSites)));
   assert.deepEqual(new Set(ids(next.customNavigations)), new Set(ids(full.customNavigations)));
+});
+test("drag-and-drop reorder moves a custom site to any sibling position in the same category", () => {
+  const before = clone(data);
+  const forward = reorderNavigationSite(data, "custom-a", "custom-c", "tools");
+  assert.deepEqual(ids(forward.customSites), ["custom-b", "custom-x", "custom-c", "custom-y", "custom-a"]);
+  assert.deepEqual(data, before);
+  const backward = reorderNavigationSite(forward, "custom-a", "custom-b", "tools");
+  assert.deepEqual(ids(backward.customSites), ids(data.customSites));
+  assert.equal(reorderNavigationSite(data, "custom-a", "custom-a", "tools"), null);
+  assert.throws(() => reorderNavigationSite(data, "custom-a", "custom-x", "tools"), /同一分类/);
 });

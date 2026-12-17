@@ -26,6 +26,34 @@ export function moveNavigationSite(data: NavigationData, id: string, category: s
   [sites[from], sites[to]] = [sites[to], sites[from]];
   return parseNavigationData({ ...data, customSites: sites });
 }
+export function reorderNavigationSite(
+  data: NavigationData,
+  sourceId: string,
+  targetId: string,
+  category: string,
+): NavigationData | null {
+  if (sourceId === targetId) return null;
+  const source = data.customSites.find((site) => site.id === sourceId);
+  const target = data.customSites.find((site) => site.id === targetId);
+  if (!source?.isCustom || !sourceId.startsWith("custom-") || !target?.isCustom || !targetId.startsWith("custom-")) {
+    throw new Error("该自定义网站已移除，请刷新导航后重试。");
+  }
+  if (source.category !== category || target.category !== category) {
+    throw new Error("只能在同一分类的自定义网站之间拖动排序。");
+  }
+  const positions = data.customSites.flatMap((site, index) => (site.category === category ? [index] : []));
+  const siblings = positions.map((index) => data.customSites[index]);
+  const fromRank = siblings.findIndex((site) => site.id === sourceId);
+  const toRank = siblings.findIndex((site) => site.id === targetId);
+  if (fromRank < 0 || toRank < 0 || fromRank === toRank) return null;
+  const [moved] = siblings.splice(fromRank, 1);
+  siblings.splice(toRank, 0, moved);
+  const sites = [...data.customSites];
+  positions.forEach((slotIndex, rank) => {
+    sites[slotIndex] = siblings[rank];
+  });
+  return parseNavigationData({ ...data, customSites: sites });
+}
 export function moveNavigationCategory(data: NavigationData, id: string, direction: NavigationMoveDirection): NavigationData | null {
   const index = data.customNavigations.findIndex((category) => category.id === id && category.isCustom);
   if (index < 0 || !id.startsWith("custom-nav-")) throw new Error("该自定义导航已移除，请刷新后重试。");

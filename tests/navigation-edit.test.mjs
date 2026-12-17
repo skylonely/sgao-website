@@ -77,9 +77,10 @@ test("category deleted or changed while form is open requires reopening rather t
   assert.throws(() => editNavigationCategory({ ...data, customNavigations: [] }, category, { name: "工作", icon: "◇" }), NavigationEditConflictError);
   assert.throws(() => editNavigationCategory({ ...data, customNavigations: [{ ...category, icon: "✦" }] }, category, { name: "工作", icon: "◇" }), NavigationEditConflictError);
 });
-test("mobile styling hides only copying, not editing, and keeps custom actions away from card titles", () => {
+test("mobile styling hides only copying, exposes manage trigger on touch, and provides manage overlay", () => {
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /\.site-card-actions \.site-copy-button\s*\{\s*display:\s*none/);
   assert.doesNotMatch(css, /\.site-card-actions button:nth-child/);
-  assert.match(css, /\.site-card\.is-custom \.site-card-actions\s*\{[^}]*top:\s*auto;[^}]*bottom:/);
+  assert.match(css, /\.site-manage-overlay\s*\{/);
+  assert.match(css, /\.site-card \.site-more-button\s*\{[^}]*pointer-events:\s*auto/);
 });

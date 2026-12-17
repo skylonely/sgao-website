@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  DragEvent,
   FormEvent,
   MouseEvent,
+  PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
   useRef,
@@ -27,7 +29,7 @@ import { navigationAccount } from "./navigation-sync";
 import NavigationPwaPanel from "./NavigationPwaPanel";
 import { navigationPwa } from "./navigation-pwa";
 import { editNavigationCategory, editNavigationSite, normalizeNavigationUrl } from "./navigation-edit";
-import { canMoveNavigationSite, moveNavigationCategory, moveNavigationSite, type NavigationMoveDirection } from "./navigation-order";
+import { canMoveNavigationSite, moveNavigationCategory, moveNavigationSite, reorderNavigationSite, type NavigationMoveDirection } from "./navigation-order";
 import { prepareNavigationDeletion, restoreNavigationDeletion, saveNavigationDeletion, type NavigationDeletion } from "./navigation-delete";
 import NavigationImportDialog from "./NavigationImportDialog";
 import {
@@ -124,11 +126,17 @@ export default function Navigator() {
     name: "",
     icon: "◇",
   });
+  const [activeCustomCardId, setActiveCustomCardId] = useState<string | null>(null);
+  const [draggedSite, setDraggedSite] = useState<{ id: string; category: string } | null>(null);
+  const [dropTargetSiteId, setDropTargetSiteId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const importRequest = useRef(0);
   const siteFormRef = useRef<HTMLFormElement>(null);
   const navigationFormRef = useRef<HTMLFormElement>(null);
   const navigationBackupRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressClickIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!addOpen && !addNavigationOpen) return;
@@ -246,6 +254,7 @@ export default function Navigator() {
         setResetConfirmOpen(false);
         setDeleteNavigationConfirm(null);
         setDeleteSiteConfirm(null);
+        setActiveCustomCardId(null);
         setMobileNav(false);
         setImportPreview(null);
         importRequest.current += 1;
@@ -263,6 +272,17 @@ export default function Navigator() {
       window.removeEventListener("scroll", onScroll);
     };
   }, []);
+
+  useEffect(() => {
+    if (!activeCustomCardId) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(".site-card.is-managing")) return;
+      setActiveCustomCardId(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [activeCustomCardId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -596,6 +616,75 @@ export default function Navigator() {
     } catch (error) { showToast(error instanceof DOMException ? "无法保存顺序，请检查浏览器存储空间或权限。" : error instanceof Error ? error.message : "排序未完成，原数据未修改。"); }
   }
 
+  function clearLongPress() {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  }
+
+  function startCustomLongPress(event: ReactPointerEvent<HTMLElement>, site: NavSite) {
+    if (!site.isCustom || event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button")) return;
+    clearLongPress();
+    longPressOriginRef.current = { x: event.clientX, y: event.clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      suppressClickIdRef.current = site.id;
+      setActiveCustomCardId(site.id);
+      longPressTimerRef.current = null;
+    }, 460);
+  }
+
+  function moveCustomLongPress(event: ReactPointerEvent<HTMLElement>) {
+    if (!longPressOriginRef.current) return;
+    const dx = event.clientX - longPressOriginRef.current.x;
+    const dy = event.clientY - longPressOriginRef.current.y;
+    if (Math.hypot(dx, dy) > 8) {
+      clearLongPress();
+    }
+  }
+
+  function handleCustomDragStart(event: DragEvent<HTMLElement>, site: NavSite) {
+    clearLongPress();
+    setActiveCustomCardId(null);
+    setDraggedSite({ id: site.id, category: site.category });
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", site.id);
+  }
+
+  function handleCustomDragOver(event: DragEvent<HTMLElement>, site: NavSite) {
+    if (!draggedSite || draggedSite.id === site.id || !site.isCustom || draggedSite.category !== site.category) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (dropTargetSiteId !== site.id) setDropTargetSiteId(site.id);
+  }
+
+  function handleCustomDrop(event: DragEvent<HTMLElement>, targetSite: NavSite) {
+    event.preventDefault();
+    const sourceId = draggedSite?.id || event.dataTransfer.getData("text/plain");
+    const sourceCategory = draggedSite?.category ?? targetSite.category;
+    setDraggedSite(null);
+    setDropTargetSiteId(null);
+    if (!sourceId || sourceId === targetSite.id || !targetSite.isCustom || sourceCategory !== targetSite.category) return;
+    try {
+      const next = reorderNavigationSite(readNavigationData(window.localStorage), sourceId, targetSite.id, targetSite.category);
+      if (!next) return;
+      writeStorage("qifei-custom-sites", next.customSites);
+      setCustomSites(next.customSites);
+      window.dispatchEvent(new CustomEvent(NAVIGATION_DATA_CHANGED_EVENT));
+      showToast("已拖动调整网站顺序");
+    } catch (error) {
+      showToast(error instanceof DOMException ? "无法保存顺序，请检查浏览器存储空间或权限。" : error instanceof Error ? error.message : "排序未完成，原数据未修改。");
+    }
+  }
+
+  function handleCustomDragEnd() {
+    setDraggedSite(null);
+    setDropTargetSiteId(null);
+  }
+
   function reorderNavigation(id: string, direction: NavigationMoveDirection) {
     try {
       const next = moveNavigationCategory(readNavigationData(window.localStorage), id, direction);
@@ -869,17 +958,55 @@ export default function Navigator() {
 
               {group.sites.length > 0 ? (
                 <div className={`site-grid ${cardMode}`} key={cardMode}>
-                  {group.sites.map((site, index) => (
+                  {group.sites.map((site, index) => {
+                    const canReorderCustom = Boolean(site.isCustom && viewMode === "all" && !query.trim());
+                    const isManaging = Boolean(site.isCustom && activeCustomCardId === site.id);
+                    const isDragging = draggedSite?.id === site.id;
+                    const isDropTarget = dropTargetSiteId === site.id;
+                    return (
                     <article
-                      className={`site-card${site.isCustom ? " is-custom" : ""}`}
+                      className={`site-card${site.isCustom ? " is-custom" : ""}${isManaging ? " is-managing" : ""}${isDragging ? " is-dragging" : ""}${isDropTarget ? " is-drop-target" : ""}`}
                       key={site.id}
+                      draggable={canReorderCustom && !isManaging}
                       style={{ "--delay": `${Math.min(groupIndex * 30 + index * 45, 300)}ms` } as React.CSSProperties}
                       onPointerEnter={handleCardPointerEnter}
-                      onPointerMove={(event) => handleCardPointerMove(event, 6)}
-                      onPointerLeave={handleCardPointerLeave}
+                      onPointerDown={(event) => startCustomLongPress(event, site)}
+                      onPointerMove={(event) => {
+                        moveCustomLongPress(event);
+                        if (!isManaging && !isDragging) handleCardPointerMove(event, 6);
+                      }}
+                      onPointerUp={clearLongPress}
+                      onPointerCancel={clearLongPress}
+                      onPointerLeave={(event) => {
+                        clearLongPress();
+                        handleCardPointerLeave(event);
+                      }}
+                      onContextMenu={(event) => {
+                        if (!site.isCustom) return;
+                        event.preventDefault();
+                        clearLongPress();
+                        setActiveCustomCardId((prev) => (prev === site.id ? null : site.id));
+                      }}
+                      onDragStart={(event) => {
+                        if (!canReorderCustom || isManaging) return;
+                        handleCustomDragStart(event, site);
+                      }}
+                      onDragOver={(event) => handleCustomDragOver(event, site)}
+                      onDragLeave={() => {
+                        if (dropTargetSiteId === site.id) setDropTargetSiteId(null);
+                      }}
+                      onDrop={(event) => handleCustomDrop(event, site)}
+                      onDragEnd={handleCustomDragEnd}
                     >
                       <a className="site-link" href={site.url} target="_blank" rel="noreferrer"
-                        onClick={() => recordVisit(site)}>
+                        onClick={(event) => {
+                          if (suppressClickIdRef.current === site.id || isManaging) {
+                            event.preventDefault();
+                            suppressClickIdRef.current = null;
+                            return;
+                          }
+                          recordVisit(site);
+                        }}>
                         <SiteMark site={site} />
                         <h3 title={site.name}>{site.name}</h3>
                         <p>{site.desc}</p>
@@ -901,23 +1028,91 @@ export default function Navigator() {
                         >
                           <Icon name="copy" size={17} />
                         </button>
-                        {site.isCustom && <button onClick={(event) => requestEditSite(event, site)} aria-label={`编辑${site.name}`} title="编辑网站"><Icon name="edit" size={16} /></button>}
-                        {site.isCustom && viewMode === "all" && !query.trim() && <>
-                          <button disabled={!canMoveNavigationSite(customSites, site.id, "up")} onClick={(event) => reorderSite(event, site, "up")} aria-label={`上移${site.name}`} title="在同分类自定义网站中上移">↑</button>
-                          <button disabled={!canMoveNavigationSite(customSites, site.id, "down")} onClick={(event) => reorderSite(event, site, "down")} aria-label={`下移${site.name}`} title="在同分类自定义网站中下移">↓</button>
-                        </>}
                         {site.isCustom && (
                           <button
-                            className="danger"
-                            onClick={(event) => requestDeleteSite(event, site)}
-                            aria-label={`删除${site.name}`}
+                            className="site-more-button"
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              setActiveCustomCardId((prev) => (prev === site.id ? null : site.id));
+                            }}
+                            aria-label={`管理${site.name}`}
+                            aria-expanded={isManaging}
+                            title="管理网站（或长按 / 右键卡片，直接拖动可换位）"
                           >
-                            ×
+                            ⋯
                           </button>
                         )}
                       </div>
+                      {isManaging && (
+                        <div className="site-manage-overlay" role="toolbar" aria-label={`管理${site.name}`}>
+                          <div className="site-manage-head">
+                            <span>{canReorderCustom ? "长按管理 · 拖动可换位" : "管理自定义网站"}</span>
+                            <button
+                              type="button"
+                              className="site-manage-close"
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setActiveCustomCardId(null);
+                              }}
+                              aria-label="关闭管理面板"
+                            >
+                              ×
+                            </button>
+                          </div>
+                          <div className="site-manage-actions">
+                            <button
+                              type="button"
+                              className="site-manage-btn"
+                              onClick={(event) => {
+                                setActiveCustomCardId(null);
+                                requestEditSite(event, site);
+                              }}
+                              aria-label={`编辑${site.name}`}
+                            >
+                              <Icon name="edit" size={15} />
+                              编辑
+                            </button>
+                            <button
+                              type="button"
+                              className="site-manage-btn danger"
+                              onClick={(event) => {
+                                setActiveCustomCardId(null);
+                                requestDeleteSite(event, site);
+                              }}
+                              aria-label={`删除${site.name}`}
+                            >
+                              × 删除
+                            </button>
+                          </div>
+                          {canReorderCustom && (
+                            <div className="site-manage-order">
+                              <button
+                                type="button"
+                                disabled={!canMoveNavigationSite(customSites, site.id, "up")}
+                                onClick={(event) => reorderSite(event, site, "up")}
+                                aria-label={`上移${site.name}`}
+                                title="前移一位"
+                              >
+                                ← 前移
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!canMoveNavigationSite(customSites, site.id, "down")}
+                                onClick={(event) => reorderSite(event, site, "down")}
+                                aria-label={`下移${site.name}`}
+                                title="后移一位"
+                              >
+                                后移 →
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="empty-state">
